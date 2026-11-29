@@ -55,11 +55,14 @@ h1{font-family:var(--serif); font-weight:600; font-size:1.15rem; margin:4px 0 0;
 .metric .lbl{font-size:.85rem; color:var(--muted); margin-top:4px}
 
 .add{display:flex; gap:8px; margin-bottom:18px}
-.add input{flex:1; min-width:0; font:inherit; padding:11px 12px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--ink)}
+.add input[type=text]{flex:1; min-width:0; font:inherit; padding:11px 12px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--ink)}
 .add button{font:inherit; font-weight:600; padding:0 16px; border:none; border-radius:8px; background:var(--accent); color:var(--bg); cursor:pointer}
+.add button:disabled{opacity:.35; cursor:not-allowed}
+.realistic{display:flex; align-items:center; gap:6px; font-size:.85rem; color:var(--muted); white-space:nowrap; cursor:pointer}
+.realistic input{width:18px; height:18px; margin:0; accent-color:var(--accent)}
 
 .table{border-top:1px solid var(--line)}
-.row{display:grid; grid-template-columns:2.2rem minmax(0,1.6fr) 6.5rem minmax(0,1.6fr); gap:12px; padding:14px 10px; border-bottom:1px solid var(--line); align-items:start}
+.row{display:grid; grid-template-columns:2.2rem minmax(0,1fr) auto; gap:12px; padding:14px 10px; border-bottom:1px solid var(--line); align-items:start}
 .row.head{font-size:.85rem; color:var(--muted); font-weight:500; padding-top:10px; padding-bottom:10px}
 .row.kept{background:var(--kept-row)}
 .row.broken{background:var(--broken-row)}
@@ -72,22 +75,24 @@ h1{font-family:var(--serif); font-weight:600; font-size:1.15rem; margin:4px 0 0;
 .mk.no:hover{color:var(--broken); border-color:var(--broken)}
 .final{font-size:1.4rem; font-weight:700; padding-top:4px}
 .final.yes{color:var(--kept)} .final.no{color:var(--broken)}
-.whytog{display:block; margin-top:2px; padding:2px 0; border:none; background:none; font:inherit; font-size:.8rem; color:var(--muted); cursor:pointer; white-space:nowrap; text-align:left}
-.whytog:hover{color:var(--ink)}
-.why{display:flex; flex-direction:column; gap:8px}
-.why select,.why textarea,.why input[type=text]{font:inherit; font-size:16px; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--field); color:var(--ink)}
-.why textarea{resize:vertical; min-height:2.6em}
-.why label.q{font-size:.85rem; color:var(--muted); margin-bottom:-4px}
-.why label.cb{display:flex; align-items:center; gap:8px; font-size:.95rem}
-.why input[type=checkbox]{width:18px; height:18px; accent-color:var(--accent)}
+.pcell{display:flex; gap:10px; align-items:flex-start; min-width:0}
+.pcell .pbody{flex:1; min-width:0}
+.caution{flex:none; border:none; background:none; padding:2px 4px; font-size:1.05rem; line-height:1; cursor:pointer; border-radius:6px; opacity:.85}
+.caution:hover,.caution[aria-expanded=true]{opacity:1; background:rgba(127,127,127,.15)}
+.panel{grid-column:2 / -1; display:flex; flex-direction:column; gap:8px; padding-top:4px}
+.panel label{font-size:.9rem; font-weight:500}
+.panel textarea{font:inherit; font-size:16px; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--field); color:var(--ink); resize:vertical; min-height:2.6em}
+.panel .mantra{font-family:var(--serif); font-style:italic; font-size:1.05rem; color:var(--ink)}
+.clear{display:block; margin:28px auto 0; border:none; background:none; font:inherit; font-size:.8rem; color:var(--muted); text-decoration:underline; cursor:pointer}
 .empty{padding:28px 10px; color:var(--muted)}
 :focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 
 @media (max-width:620px){
-  .row{grid-template-columns:2rem minmax(0,1fr) auto; gap:10px}
-  .row.head .h-why{display:none}
-  .why{grid-column:2 / -1}
-  .why:empty{display:none}
+  .row{gap:10px}
+  .add{flex-wrap:wrap}
+  .add input[type=text]{flex-basis:100%}
+  .add .realistic{flex:1}
+  .add button{padding:10px 16px}
 }
 
 dialog{border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); max-width:420px; width:calc(100% - 32px); padding:20px}
@@ -121,10 +126,12 @@ dialog input{font:inherit; font-size:16px; width:100%; padding:9px 10px; border:
 
   <form class="add" id="addForm">
     <input id="newPromise" type="text" placeholder="I promise to…" autocomplete="off" aria-label="New promise">
-    <button type="submit">Add</button>
+    <label class="realistic"><input type="checkbox" id="isRealistic"> is it realistic?</label>
+    <button type="submit" id="addBtn" disabled>Add</button>
   </form>
 
   <div class="table" id="table"></div>
+  <button class="clear" id="clearAll" type="button">Clear all data</button>
 </div>
 
 <dialog id="syncDlg">
@@ -186,32 +193,18 @@ function render(){
   const list=sorted.reverse();
   const t=$('table');
   if(!list.length){ t.innerHTML='<div class="empty">No promises yet. Add your first one above.</div>'; return; }
-  let h='<div class="row head"><div>#</div><div>Promise:</div><div>Kept?</div><div class="h-why">If no, why?</div></div>';
+  let h='<div class="row head"><div>#</div><div>Promise:</div><div>Kept?</div></div>';
   for(const p of list){
     const cls=p.status==='kept'?'kept':p.status==='broken'?'broken':'';
+    const open=openWhy.has(p.id);
     let marks;
     if(p.status==='kept') marks='<div class="final yes" aria-label="Kept">✓</div>';
-    else if(p.status==='broken'){ const open=openWhy.has(p.id); const lbl={avoided:'Avoided',unrealistic:'Not realistic',other:'Other'}[p.reason]||'Why?'; marks=`<div class="final no" aria-label="Not kept">✗</div><button class="whytog" data-id="${p.id}" aria-expanded="${open}">${lbl} ${open?'▾':'▸'}</button>`; }
+    else if(p.status==='broken') marks='<div class="final no" aria-label="Not kept">✗</div>';
     else marks=`<div class="marks"><button class="mk yes" data-id="${p.id}" data-s="kept" aria-label="Mark kept">✓</button><button class="mk no" data-id="${p.id}" data-s="broken" aria-label="Mark not kept">✗</button></div>`;
-    let why='';
-    if(p.status==='broken' && openWhy.has(p.id)){
-      why+=`<select data-id="${p.id}" data-f="reason" aria-label="Reason">
-        <option value="" ${!p.reason?'selected':''}>Choose a reason…</option>
-        <option value="avoided" ${p.reason==='avoided'?'selected':''}>Avoided</option>
-        <option value="unrealistic" ${p.reason==='unrealistic'?'selected':''}>Not realistic</option>
-        <option value="other" ${p.reason==='other'?'selected':''}>Other</option></select>`;
-      if(p.reason==='avoided'){
-        why+=`<label class="q">How?</label><input type="text" data-id="${p.id}" data-f="how" value="${esc(p.how||'')}">
-          <label class="cb"><input type="checkbox" data-id="${p.id}" data-f="journal" ${p.journal?'checked':''}> journal it</label>`;
-      } else if(p.reason==='unrealistic'){
-        why+=`<label class="q">What would have been realistic?</label><input type="text" data-id="${p.id}" data-f="realistic" value="${esc(p.realistic||'')}">
-          <label class="cb"><input type="checkbox" data-id="${p.id}" data-f="remake" ${p.remake?'checked':''}> make a more realistic promise</label>`;
-      }
-      if(p.reason==='other') why+=`<textarea data-id="${p.id}" data-f="notes" placeholder="Notes" aria-label="Notes">${esc(p.notes||'')}</textarea>`;
-    }
+    const panel= open ? `<div class="panel"><label for="d_${p.id}">Name the discomfort:</label><textarea id="d_${p.id}" data-id="${p.id}" data-f="discomfort" rows="2">${esc(p.discomfort||'')}</textarea><div class="mantra">Sit with it. Let it pass. Then, do the hard thing.</div></div>` : '';
     h+=`<div class="row ${cls}"><div class="n">${p._n}</div>
-      <div><div class="ptext">${esc(p.text)}</div><div class="date">${fmtDate(p.created)} · <a href="#" class="fixtypo" data-id="${p.id}" style="color:inherit">fix typo</a></div></div>
-      <div>${marks}</div><div class="why">${why}</div></div>`;
+      <div class="pcell"><div class="pbody"><div class="ptext">${esc(p.text)}</div><div class="date">${fmtDate(p.created)} · <a href="#" class="fixtypo" data-id="${p.id}" style="color:inherit">fix typo</a></div></div><button class="caution" data-id="${p.id}" aria-expanded="${open}" aria-label="Name the discomfort">⚠️</button></div>
+      <div>${marks}</div>${panel}</div>`;
   }
   t.innerHTML=h;
 }
@@ -223,11 +216,12 @@ $('quote').addEventListener('input',e=>{ data.quote=e.target.value; data.quoteUp
 
 $('addForm').addEventListener('submit',e=>{
   e.preventDefault();
-  const inp=$('newPromise'), text=inp.value.trim(); if(!text) return;
+  const inp=$('newPromise'), text=inp.value.trim(); if(!text || !$('isRealistic').checked) return;
   const now=Date.now();
   data.promises.push({id:now.toString(36)+Math.random().toString(36).slice(2,7), text, created:now, status:null, updated:now});
-  inp.value=''; save(); render();
+  inp.value=''; $('isRealistic').checked=false; $('addBtn').disabled=true; save(); render();
 });
+$('isRealistic').addEventListener('change',e=>{ $('addBtn').disabled=!e.target.checked; });
 
 const openWhy=new Set();
 const find=id=>data.promises.find(p=>p.id===id);
@@ -236,30 +230,37 @@ $('table').addEventListener('click',e=>{
   if(fx){
     e.preventDefault();
     const p=find(fx.dataset.id); if(!p) return;
-    const t=prompt(`Correct promise #${p._n}:`, p.text);
-    if(t===null || !t.trim() || t.trim()===p.text) return;
-    p.text=t.trim(); p.textUpdated=Date.now(); p.updated=Date.now(); save(); render();
+    const nt=prompt(`Correct promise #${p._n}:`, p.text);
+    if(nt===null || !nt.trim() || nt.trim()===p.text) return;
+    p.text=nt.trim(); p.textUpdated=Date.now(); p.updated=Date.now(); save(); render();
     return;
   }
-  const wt=e.target.closest('.whytog');
+  const wt=e.target.closest('.caution');
   if(wt){ const id=wt.dataset.id; openWhy.has(id)?openWhy.delete(id):openWhy.add(id); render(); return; }
   const b=e.target.closest('.mk'); if(!b) return;
   const p=find(b.dataset.id); if(!p||p.status) return;
   const label=b.dataset.s==='kept'?'kept':'not kept';
   if(!confirm(`Mark #${p._n} as ${label}? This can’t be changed later.`)) return;
-  p.status=b.dataset.s; p.updated=Date.now(); if(p.status==='broken') openWhy.add(p.id); save(); render();
+  p.status=b.dataset.s; p.updated=Date.now(); save(); render();
 });
 $('table').addEventListener('change',e=>{
   const el=e.target, p=el.dataset.id&&find(el.dataset.id); if(!p) return;
   const f=el.dataset.f;
   p[f]= el.type==='checkbox'? el.checked : el.value;
   p.updated=Date.now(); save();
-  if(f==='reason') render();
 });
 $('table').addEventListener('input',e=>{
   const el=e.target; if(el.tagName==='SELECT'||el.type==='checkbox') return;
   const p=el.dataset.id&&find(el.dataset.id); if(!p) return;
   p[el.dataset.f]=el.value; p.updated=Date.now(); saveLocal(); schedulePush();
+});
+
+$('clearAll').addEventListener('click',()=>{
+  const t=prompt('This permanently erases every promise and both quotes, on all synced devices. Type CLEAR to confirm.');
+  if(t!=='CLEAR') return;
+  const now=Date.now();
+  data={quote:'',quoteUpdated:now,quote2:'',quote2Updated:now,promises:[],resetAt:now};
+  openWhy.clear(); save(); render();
 });
 
 // re-check metrics when day rolls over / app reopens
@@ -271,6 +272,8 @@ const api=(path,opt={})=>fetch('https://api.github.com'+path,{...opt,headers:{'A
 
 function merge(remote){
   if(!remote||!Array.isArray(remote.promises)) return;
+  const resetAt=Math.max(data.resetAt||0, remote.resetAt||0);
+  data.resetAt=resetAt;
   if((remote.quoteUpdated||0)>(data.quoteUpdated||0)){ data.quote=remote.quote||''; data.quoteUpdated=remote.quoteUpdated; }
   if((remote.quote2Updated||0)>(data.quote2Updated||0)){ data.quote2=remote.quote2||''; data.quote2Updated=remote.quote2Updated; }
   const map=new Map(data.promises.map(p=>[p.id,p]));
@@ -283,7 +286,7 @@ function merge(remote){
     const textSrc=(r.textUpdated||0)>(l.textUpdated||0)?r:l;
     map.set(r.id,{...newer, text:textSrc.text, textUpdated:textSrc.textUpdated||0, created:l.created, status});
   }
-  data.promises=[...map.values()];
+  data.promises=[...map.values()].filter(p=>p.created>resetAt);
 }
 
 let pushTimer=null, pulling=false;
