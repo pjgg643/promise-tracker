@@ -75,6 +75,7 @@ h1{font-family:var(--serif); font-weight:600; font-size:1.15rem; margin:4px 0 0;
 .panel label{font-size:.9rem; font-weight:500}
 .panel textarea{font:inherit; font-size:16px; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--field); color:var(--ink); resize:vertical; min-height:2.6em}
 .panel .mantra{font-family:var(--serif); font-style:italic; font-size:1.05rem; color:var(--ink)}
+.clear{display:block; margin:28px auto 0; border:none; background:none; font:inherit; font-size:.8rem; color:var(--muted); text-decoration:underline; cursor:pointer}
 .empty{padding:28px 10px; color:var(--muted)}
 :focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 
@@ -118,6 +119,7 @@ dialog input{font:inherit; font-size:16px; width:100%; padding:9px 10px; border:
   </form>
 
   <div class="table" id="table"></div>
+  <button class="clear" id="clearAll" type="button">Clear all data</button>
 </div>
 
 <dialog id="syncDlg">
@@ -233,6 +235,14 @@ $('table').addEventListener('input',e=>{
   const el=e.target; if(el.tagName==='SELECT'||el.type==='checkbox') return;
   const p=el.dataset.id&&find(el.dataset.id); if(!p) return;
   p[el.dataset.f]=el.value; p.updated=Date.now(); saveLocal(); schedulePush();
+});
+
+$('clearAll').addEventListener('click',()=>{
+  const t=prompt('This permanently erases every promise on all synced devices. Type CLEAR to confirm.');
+  if(t!=='CLEAR') return;
+  const now=Date.now();
+  data={promises:[],resetAt:now};
+  openWhy.clear(); save(); render();
 });
 
 // re-check metrics when day rolls over / app reopens
